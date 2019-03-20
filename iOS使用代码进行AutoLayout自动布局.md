@@ -11,7 +11,11 @@
 
 **代码实现AutoLayout要注意的点：**
 * 1.要先禁止视图的autoresizing功能，视图的下列属性设置为NO：
+
+```
 view.translatesAutoresizingMaskIntoConstraints = NO;
+
+```
 * 2.添加约束之前，一定保证相关控件都已经添加到各自的父视图上。
 * 3.不再需要为视图设置frame。
 
@@ -23,26 +27,35 @@ view.translatesAutoresizingMaskIntoConstraints = NO;
 
 NSLayoutConstraint类创建具体的约束对象有两种方法：
 
+```
 + (instancetype)constraintWithItem:(id)view1 attribute:(NSLayoutAttribute)attr1 relatedBy:(NSLayoutRelation)relation toItem:(id)view2 attribute:(NSLayoutAttribute)attr2 multiplier:(CGFloat)multiplier constant:(CGFloat)c;
 
 + (NSArray<__kindof NSLayoutConstraint *> *)constraintsWithVisualFormat:(NSString *)format options:(NSLayoutFormatOptions)opts metrics:(NSDictionary<NSString *,id> *)metrics views:(NSDictionary<NSString *,id> *)views;
 
-***
+
+```
 
 我们先来看第一种方法，第二种方法我们在后面再讲。
 
+```
 + (instancetype)constraintWithItem:(id)view1 attribute:(NSLayoutAttribute)attr1 relatedBy:(NSLayoutRelation)relation toItem:(id)view2 attribute:(NSLayoutAttribute)attr2 multiplier:(CGFloat)multiplier constant:(CGFloat)c;
-***
+
+```
 
 这个方法创建了一个约束对象，这个约束对象定义了View1的attribute1属性和View2的attribute2属性之间的关系。他们之间有这样的一个线性等式的关系：
+
+```
 item1.attribute1 = multiplier × item2.attribute2 + constant
 
+```
 * view1
 就是约束左边的视图，也就是上面核心等式中的item1
 
 * attr1
 上面核心等式左边的视图的属性，它是NSLayoutAttribute的枚举类型。
 NSLayoutAttribute：
+
+```
 typedef NS_ENUM(NSInteger, NSLayoutAttribute) {
     NSLayoutAttributeLeft = 1,
     NSLayoutAttributeRight,
@@ -71,14 +84,18 @@ typedef NS_ENUM(NSInteger, NSLayoutAttribute) {
     NSLayoutAttributeNotAnAttribute = 0
 };
 
+```
 * relation
 relation指的是左边的约束和右边的约束之间的关系，左边和右边的云总共有三种关系，即=，>=,<=。所以relation也是一个枚举值：
+
+```
 typedef NS_ENUM(NSInteger, NSLayoutRelation) {
     NSLayoutRelationLessThanOrEqual = -1,//<=
     NSLayoutRelationEqual = 0,//=
     NSLayoutRelationGreaterThanOrEqual = 1,//>=
 };
 
+```
 * view2 
 约束右边的视图
 
@@ -115,6 +132,8 @@ typedef NS_ENUM(NSInteger, NSLayoutRelation) {
 红色视图和蓝色视图在同一水平线上，红色视图在前，红色视图距离左边界为50，蓝色视图距离右边界为50
 红色视图和蓝色视图在垂直方向上距离边界的距离都是50。
 代码：
+
+```
 self.redview = [[UIView alloc] init];
     _redview.backgroundColor = [UIColor redColor];
     _redview.translatesAutoresizingMaskIntoConstraints = NO;
@@ -159,6 +178,7 @@ self.redview = [[UIView alloc] init];
     [self.view addConstraint:constraint7];
     [self.view addConstraint:constraint8];
 
+```
 这段代码看起来比较复杂，当然我们这里也是为了用AutoLayout而用，后面还有更加简便的方法。
 
 ![运行结果.png](https://upload-images.jianshu.io/upload_images/5796542-d6bc3a552b723dc2.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/719/format/webp)
@@ -169,6 +189,8 @@ self.redview = [[UIView alloc] init];
 红色视图居中对齐
 红色视图在上，蓝色视图在下
 代码：
+
+```
 self.redview = [[UIView alloc] init];
     _redview.backgroundColor = [UIColor redColor];
     _redview.translatesAutoresizingMaskIntoConstraints = NO;
@@ -213,6 +235,7 @@ self.redview = [[UIView alloc] init];
     [self.view addConstraint:constraint7];
     [self.view addConstraint:constraint8];
 
+```
 运行结果：
 
 ![结果.png](https://upload-images.jianshu.io/upload_images/5796542-2407ca6a3dc165bf.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/720/format/webp)
@@ -251,8 +274,10 @@ VFL语法：
 在第二部分代码实现AutoLayout中提到过NSLayoutConstraint类创建具体的约束对象有两种方法，在那部分我们只讲了第一种方法，还有第二种方法我们没有讲。
 第二种方法就是：
 
+```
 + (NSArray<__kindof NSLayoutConstraint *> *)constraintsWithVisualFormat:(NSString *)format options:(NSLayoutFormatOptions)opts metrics:(NSDictionary<NSString *,id> *)metrics views:(NSDictionary<NSString *,id> *)views;
-***
+
+```
 
 这种方法就是使用VFL语法来创建一组约束对象。这个方法返回的是一个数组，这个数组中的对象都是NSLayoutConstraint类的实例对象。
 
@@ -261,6 +286,7 @@ VFL描述语句
 * opts
 它是NSLayoutFormatOptions的枚举值
 
+```
 typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) {
     NSLayoutFormatAlignAllLeft = (1 << NSLayoutAttributeLeft),
     NSLayoutFormatAlignAllRight = (1 << NSLayoutAttributeRight),
@@ -294,6 +320,7 @@ typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) {
     NSLayoutFormatSpacingMask API_AVAILABLE(ios(11.0),tvos(11.0)) = 0x1 << 19,
 };
 
+```
 
 比如说现在的VFL语句是@"H:|-50-[redview]-20-[blueview(==redview)]-50-|",而NSLayoutFormatOptions枚举类型是NSLayoutFormatAlignAllCenterY,那么表达的意思就是在水平方向上redview距离左边界是50，blueview距离右边界是50，redview和blueview之间的水平距离是20，并且，redview和blueview的垂直高度一致。opts在这里的作用就是添加一个约束。
 
@@ -310,6 +337,7 @@ typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) {
 红色视图距离左边界的距离为50，蓝色视图距离右边界的距离为50
 代码：
 
+```
 self.redview = [[UIView alloc] init];
     _redview.backgroundColor = [UIColor redColor];
     _redview.translatesAutoresizingMaskIntoConstraints = NO;
@@ -333,6 +361,7 @@ self.redview = [[UIView alloc] init];
     [self.view addConstraints:consts2];
     [self.view addConstraint:constraint];
 
+```
 运行效果：
 
 ![结果1.png](https://upload-images.jianshu.io/upload_images/5796542-a95aad6b3f37fd19.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/723/format/webp)
@@ -344,6 +373,7 @@ self.redview = [[UIView alloc] init];
 红色视图在蓝色视图的上面，红色视图和蓝色视图紧挨着
 代码：
 
+```
    self.redview = [[UIView alloc] init];
     _redview.backgroundColor = [UIColor redColor];
     _redview.translatesAutoresizingMaskIntoConstraints = NO;
@@ -367,6 +397,7 @@ self.redview = [[UIView alloc] init];
     [self.view addConstraints:consts2];
     [self.view addConstraint:constraint];
 
+```
 运行效果：
 
 ![结果2.png](https://upload-images.jianshu.io/upload_images/5796542-0ed9612943882511.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/721/format/webp)
