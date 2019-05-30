@@ -343,5 +343,10 @@ UILabel *label = [UILabel zj_createLabel:^(UILabel * _Nonnull label) {
 
 [WWDC2018讲解了iOS12优化后的表现](https://developer.apple.com/videos/play/wwdc2018/202/)
 
+![](https://github.com/BranPeng/iOS-AutoLayout/blob/master/images/auto_layout_optimize.png)
 
+可以看到在iOS12之前`auto layout`性能会随着嵌套视图的增加呈指数增长，但是在iOS12上苹果官方已经对此进行了优化，随着嵌套视图的增加性能问题得到了大幅的提升。
+
+链式编程的特点：方法返回值是`block`，而且该`block`必须有返回值，返回值就是对象本身，`block`也可以输入参数
+另外`Masonry`框架分析部分，做了简单的分析，想要看详细的[参考下方链接](https://www.cnblogs.com/ludashi/archive/2016/07/11/5591572.html)，
 
