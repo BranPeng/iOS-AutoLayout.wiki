@@ -88,3 +88,260 @@ Masonry代码如下：
 * MASConstraintMaker
 * MASViewConstraint
 
+![](https://github.com/BranPeng/iOS-AutoLayout/blob/master/images/masonry_struct_chart.png)
+
+**从调用mas_makeConstraints方法说起**
+
+首先我们看一个简单调用的例子：
+
+```
+[view1 mas_makeConstraints:^(MASConstraintMaker *make) {
+        make.left.mas_equalTo(superview).offset(10)
+}];
+```
+
+`mas_makeConstraints:`实现如下：  
+首先将`self.translatesAutoresizingMaskIntoConstraints`置为`NO`，关闭自动添加约束，改为我们手动添加，接着创建一个`MASConstraintMaker`对象，通过`block`将`constraintMaker`对象回调给用户，让用户对`constraintMaker`对象的属性进行初始化，其中`block(constraintMaker)`就相当于我们直接在该方法内部调用`make.left.mas_equalTo(superview).offset(10)`，然后调用`install`方法对约束进行安装，该方法返回一个数组，数组当中存放约束数组，成员类型为`MASViewConstraint`
+
+```
+- (NSArray *)mas_makeConstraints:(void(^)(MASConstraintMaker *))block {
+    self.translatesAutoresizingMaskIntoConstraints = NO;
+    MASConstraintMaker *constraintMaker = [[MASConstraintMaker alloc] initWithView:self];
+    block(constraintMaker);
+    return [constraintMaker install];
+}
+
+```
+
+紧接着看下`block`回调回来的操作是如何进行的，也就是下面的这些代码：
+
+```
+make.left.mas_equalTo(superview).offset(10)
+```
+
+点击去看下`.left`的调用实现：
+
+```
+- (MASConstraint *)addConstraintWithLayoutAttribute:(NSLayoutAttribute)layoutAttribute {
+    return [self constraint:nil addConstraintWithLayoutAttribute:layoutAttribute];
+}
+
+- (MASConstraint *)left {
+    return [self addConstraintWithLayoutAttribute:NSLayoutAttributeLeft];
+}
+
+```
+
+最后调用：
+
+```
+- (MASConstraint *)constraint:(MASConstraint *)constraint addConstraintWithLayoutAttribute:(NSLayoutAttribute)layoutAttribute {
+    MASViewAttribute *viewAttribute = [[MASViewAttribute alloc] initWithView:self.view layoutAttribute:layoutAttribute];
+    MASViewConstraint *newConstraint = [[MASViewConstraint alloc] initWithFirstViewAttribute:viewAttribute];
+    if ([constraint isKindOfClass:MASViewConstraint.class]) {
+        //replace with composite constraint
+        NSArray *children = @[constraint, newConstraint];
+        MASCompositeConstraint *compositeConstraint = [[MASCompositeConstraint alloc] initWithChildren:children];
+        compositeConstraint.delegate = self;
+        [self constraint:constraint shouldBeReplacedWithConstraint:compositeConstraint];
+        return compositeConstraint;
+    }
+    if (!constraint) {
+        newConstraint.delegate = self;
+        [self.constraints addObject:newConstraint];
+    }
+    return newConstraint;
+}
+
+```
+
+其中有一个`MASViewAttribute`的类，该类其实是对`UIView`和`NSLayoutAttribute`的封装  
+`MASViewConstraint`是对`NSLayoutConstraint`的封装，最后将布局约束添加到一个数组当中
+
+`block`回调执行完毕之后，最后对布局进行安装`[constraintMaker install]`，该方法，最后会调用到`MASViewConstraint`当中的`install`方法，其中有一个比较重要的方法：
+
+```
+MAS_VIEW *closestCommonSuperview = [self.firstViewAttribute.view mas_closestCommonSuperview:self.secondViewAttribute.view];
+```
+
+```
+- (instancetype)mas_closestCommonSuperview:(MAS_VIEW *)view {
+    MAS_VIEW *closestCommonSuperview = nil;     // 定义一个公共父视图
+
+    MAS_VIEW *secondViewSuperview = view;
+    while (!closestCommonSuperview && secondViewSuperview) {    // 遍历secondView的父视图
+        MAS_VIEW *firstViewSuperview = self;
+        while (!closestCommonSuperview && firstViewSuperview) { // 遍历当前视图的父视图
+            if (secondViewSuperview == firstViewSuperview) {
+                closestCommonSuperview = secondViewSuperview;   // 找到公共父视图
+            }
+            firstViewSuperview = firstViewSuperview.superview;
+        }
+        secondViewSuperview = secondViewSuperview.superview;
+    }
+    return closestCommonSuperview;
+}
+
+```
+
+该方法是查找两个视图最近的公共父视图，这个类似求两个数字的最小公倍数。如果找到了就返回，如果找不到就返回`nil`。寻找两个视图的公共父视图对于约束的添加来说是非常重要的，因为相对的约束是添加到其公共父视图上的。比如举个列子 `viewA.left = viewB.right + 10`, 因为是`viewA`与`viewB`的相对约束，那么约束是添加在`viewA`与`viewB`的公共父视图上的，如果`viewB`是`viewA`的父视图，那么约束就添加在`viewB`上从而对`viewA`起到约束作用。
+
+### 遇到的问题
+
+**MAS_SHORTHAND 和 MAS_SHORTHAND_GLOBALS的含义**
+
+* MAS_SHORTHAND: 如果我们用`Masonry`框架不想写`mas_`前缀，需要在导入头文件之前定义这个宏
+* MAS_SHORTHAND_GLOBALS: 定义这个宏，可以让`equalTo`接受基本数据类型，内部会对基本数据类型进行封装
+
+```
+//define this constant if you want to use Masonry without the 'mas_' prefix
+#define MAS_SHORTHAND
+//define this constant if you want to enable auto-boxing for default syntax
+#define MAS_SHORTHAND_GLOBALS
+#import "Masonry.h"
+```
+
+**Convenience initializer 和 designated initializer**
+
+在我们阅读`masonry`源码的过程中，我们发现有两个初始化方法，注释不太一样，位于`MASViewAttribute`类下：
+
+```
+/**
+ *  Convenience initializer.
+ */
+- (id)initWithView:(MAS_VIEW *)view layoutAttribute:(NSLayoutAttribute)layoutAttribute;
+
+/**
+ *  The designated initializer.
+ */
+- (id)initWithView:(MAS_VIEW *)view item:(id)item layoutAttribute:(NSLayoutAttribute)layoutAttribute;
+```
+
+这两种初始化的方式有什么区别呢，平时在我们开发当中，我们可能需要通过初始化来确定一些属性的值，并不想由外界来修改它，于是我们可能会需要些很多个`initWith`方法，加入我的这个对象有姓名、性别、年龄等属性，但是我初始化的时候，并不是所有地方都要知道这些信息，于是我们可能会有`initWithUserName:`、`initWithSex:`、`initWithUserName:age:`等方法，为了管理我们的`initWith`方法，`Apple` 将 `init` 方法分为两种类型：`designated initializer` 和 `convenience initializer` (又叫 `secondary initializer`)
+
+`designated initializer` 只有一个，它会为 `class`当中每个 `property` 都提供一个初始值，是最完整的 `initWith` 方法，例如我们在`masonry`当中也可以看到：
+
+```
+- (id)initWithView:(MAS_VIEW *)view layoutAttribute:(NSLayoutAttribute)layoutAttribute {
+    self = [self initWithView:view item:view layoutAttribute:layoutAttribute];
+    return self;
+}
+
+- (id)initWithView:(MAS_VIEW *)view item:(id)item layoutAttribute:(NSLayoutAttribute)layoutAttribute {
+    self = [super init];
+    if (!self) return nil;
+    
+    _view = view;
+    _item = item;
+    _layoutAttribute = layoutAttribute;
+    
+    return self;
+}
+```
+
+最终都会调用到`- (id)initWithView:(MAS_VIEW *)view item:(id)item layoutAttribute:(NSLayoutAttribute)layoutAttribute`方法
+`convenience initializer` 则可以有很多个，它可以选择只初始化部分的 `property`。`convenience initializer` 最后到会调用到 `designated initializer`，所以 `designated initializer` 也可以叫做 `final initializer`
+
+**NS_NOESCAPE修饰符**
+
+在masonry源码当中，我们看到在修饰block的时候用到了NS_NOESCAPE
+
+```
+- (NSArray *)mas_makeConstraints:(void(NS_NOESCAPE ^)(MASConstraintMaker *make))block;
+```
+
+`NS_NOESCAPE`用于修饰方法中的`block`类型参数，作用是告诉编译器，这个`block`在`mas_makeConstraints:`方法返回之前就会执行完毕，而不是被保存起来在之后的某个时候再执行
+
+**masonry为什么不会引起循环引用**
+
+比如我们可能经常会写如下代码：
+
+```
+[self.view mas_makeConstraints:^(MASConstraintMaker *make) {
+        make.left.equalTo(self.view.superview).offset(10);
+}];
+```
+
+这里为什么不需要写`@weakify(self)`，接着看`mas_makeConstraints:`是如何实现的：
+
+```
+- (NSArray *)mas_makeConstraints:(void(^)(MASConstraintMaker *))block {
+    self.translatesAutoresizingMaskIntoConstraints = NO;
+    MASConstraintMaker *constraintMaker = [[MASConstraintMaker alloc] initWithView:self];
+    block(constraintMaker);
+    return [constraintMaker install];
+}
+
+```
+
+从代码中可以看到，`block`强引用了`self`,但是在`mas_makeConstraints:`方法中`self`并没有直接或间接持有`block`，而是直接调用`block(constraintMaker)`,所以不会引起强引用
+
+### 链式调用实战应用
+
+在我们开发过程中，我们会经常用到`UILabel`，每次初始化都要设置一堆的属性，比较麻烦，当然我们也可以采取类似如下方法：`+ (UILabel *)createLabelWithFont:(UIFont *)font andTextColor:(UIColor *)color andDefaultContent:(NSString *)content`，但是一旦我们所需要初始化的参数比较多时，就会造成方法参数非常多，甚至我们有些参数根本不需要初始化，用链式编程该如何实现呢？？
+
+* 首先为UILabel创建一个`category`，`#import "UILabel+zjLabel.h"`，代码如下：
+
+```
+#import "UILabel+zjLabel.h"
+
+@implementation UILabel (zjLabel)
+
++ (UILabel *)zj_createLabel:(void (^)(UILabel * _Nonnull))block{
+    UILabel *label = [UILabel new];
+    block(label);
+    return label;
+}
+    
+- (UILabel *(^)(NSString *))zj_text{
+    return ^(NSString *str){
+        self.text = str;
+        
+        return self;
+    };
+}
+    
+- (UILabel *(^)(UIFont *))zj_font{
+    return ^(UIFont *font){
+        self.font = font;
+        return self;
+    };
+}
+    
+- (UILabel *(^)(UIColor *))zj_textColor{
+    return ^(UIColor *color){
+        self.textColor = color;
+        return self;
+    };
+}
+ 
+- (UILabel *(^)(NSTextAlignment))zj_textAlignment{
+    return ^(NSTextAlignment aligment){
+        self.textAlignment = aligment;
+        return self;
+    };
+}
+
+```
+
+在需要的地方调用方式如下：
+
+```
+UILabel *label = [UILabel zj_createLabel:^(UILabel * _Nonnull label) {
+        label.zj_text(@"haha").zj_font([UIFont systemFontOfSize:24]).zj_textColor(UIColor.redColor);
+    }];
+    
+[superview addSubview:label];
+
+```
+
+不需要初始化的参数可以直接不写，只初始化我们需要的
+
+### 总结
+
+另外很多人担心自动布局的性能问题，事实上苹果已经在iOS12中对`auto layout`进行优化：
+
+[WWDC2018讲解了iOS12优化后的表现](https://developer.apple.com/videos/play/wwdc2018/202/)
+
+
+
